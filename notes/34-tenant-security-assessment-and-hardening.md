@@ -1,7 +1,7 @@
 # Task 34 – Tenant Security Assessment & Hardening
 
 **Date:**
-2026-12-05
+2026-12-05 – 2026-12-06
 
 ## Goal
 
@@ -58,14 +58,14 @@ One of the tenant's two emergency access accounts depended entirely on Microsoft
 
 All three answered the question "does this account have a method?". The gap only appeared when asking "which method is it, and how long will it keep working?".
 
-The pre-fix state was not captured before remediation, and it cannot be recaptured now. The finding is documented by the post-fix registration state (screenshot 08) and by this note.
+The pre-fix state was not captured before remediation, and it cannot be recaptured now. The finding is documented by the post-fix registration state (screenshot 10) and by this note.
 
 ## Remediation
 
 ### Authentication methods
 
 - Passkey (FIDO2) enabled for **All users**, using the passkey profile `PASSKEY-Authenticator-Only`. The profile allows only the Microsoft Authenticator AAGUIDs for iOS and Android (screenshot 04).
-- Passkeys registered on `lab-bg-admin-01`, `lab-bg-admin-02`, `lab-admin` and `lab-user-03`. Screenshot 08 shows all five passwordless-capable accounts: both break-glass accounts, both admin accounts and `lab-user-03`.
+- Passkeys registered on `lab-bg-admin-01`, `lab-bg-admin-02`, `lab-admin` and `lab-user-03`. Screenshot 10 shows all five passwordless-capable accounts: both break-glass accounts, both admin accounts and `lab-user-03`.
 - **SMS and Voice call disabled tenant-wide** (screenshot 05).
 - Observed side effect: disabling SMS and Voice also removed the system-created passkey profile from the September 2026 automatic passkey enablement. That profile had allowed registrations outside the AAGUID restriction.
 
@@ -73,26 +73,29 @@ The pre-fix state was not captured before remediation, and it cannot be recaptur
 
 | Policy | State | Configuration |
 |---|---|---|
-| `CA-Block-Device-Code-Flow` | On | All users (break-glass excluded) · All resources · Authentication flows: Device code flow and Authentication transfer · Block (screenshot 07) |
+| `CA-Block-Device-Code-Flow` | On | All users (break-glass excluded) · All resources · Authentication flows: Device code flow and Authentication transfer · Block (screenshot 09) |
 | `CA-All-Require-Phishing-Resistant-MFA` | Report-only | All users (break-glass excluded) · All resources · Require authentication strength: Phishing-resistant MFA (screenshot 06) |
 
 ### Access reviews
 
 | Review | Scope | Settings |
 |---|---|---|
-| Review guest access across Microsoft 365 groups | Guest users in all M365 groups | Quarterly · 14 days · Auto-apply · If reviewers don't respond: **Remove access** (screenshot 09) |
-| `AR-Privileged-Roles-Quarterly` (PIM) | Global Administrator, Privileged Role Administrator · All active and eligible assignments | Quarterly · 14 days · Auto-apply · If reviewers don't respond: **No change** · Show recommendations: **Disabled** · Require reason on approval (screenshot 10) |
+| Review guest access across Microsoft 365 groups | Guest users in all M365 groups | Quarterly · 14 days · Auto-apply · If reviewers don't respond: **Remove access** (screenshot 11) |
+| `AR-Privileged-Roles-Monthly` (PIM) | Global Administrator, Privileged Role Administrator, Exchange Administrator, SharePoint Administrator, Teams Administrator, Security Administrator · Users and Groups · All active and eligible assignments | Monthly · 14 days · No end date · Auto-apply · If reviewers don't respond: **No change** · Show recommendations: **Disabled** · Require reason on approval · Mail notifications and reminders (screenshot 12) |
 
-Selecting two roles in PIM creates two separate reviews, one per role.
+Selecting six roles in PIM creates six separate reviews, one per role.
 
 The guest review covers zero groups at the moment, because no Microsoft 365 group currently has guest members. The review runs anyway, so the first guest added to a group falls under it automatically.
+
+**The privileged-role review was rebuilt once.** The first version was a quarterly review of Global Administrator and Privileged Role Administrator only. It failed the Maester test `CIS.M365.5.3.3` (*Ensure 'Access reviews' for privileged roles are configured*). The CIS benchmark requires a review of at least Global, Exchange, SharePoint, Teams and Security Administrator, recurring monthly or more often, lasting 14 days or less, with no end date, auto-apply enabled and *No change* on non-response. Maester also includes Privileged Role Administrator. The review was replaced with one monthly series covering all six roles, and the test now passes.
+
 ### Design decisions
 
 **Tiered MFA enforcement, uniform registration.** Admins are enforced by `CA-Admin-Require-Phishing-Resistant-MFA` (On), which requires the custom strength `AS-Passkey-Authenticator-Only`. Everyone else is measured against the built-in Phishing-resistant MFA strength, in Report-only. The registration restriction, however, applies to everyone. Passkey profiles are evaluated independently, and a user can register a passkey if they are scoped into any assigned profile. A broader profile for All users would therefore also open registration for admins, because admins are part of All users. The tiering lives in Conditional Access, not in registration.
 
 **Different non-response behaviour for the two access reviews.** For guests, standing external access should lapse when nobody confirms it, so non-response removes access. For privileged roles, automatic removal on non-response could strip a Global Administrator, so non-response changes nothing.
 
-**Recommendations disabled on the privileged-role review.** Access review recommendations are based on sign-in activity over the last 30 days. Users who did not sign in get a recommended denial. Break-glass accounts are designed not to sign in, so the heuristic recommends denial for exactly the accounts that must never lose Global Administrator. Combined with auto-apply, a single *Accept recommendations* click would have removed both emergency access accounts.
+**Recommendations disabled on the privileged-role review.** Access review recommendations are based on sign-in activity over the last 30 days. Users who did not sign in get a recommended denial. Break-glass accounts are designed not to sign in, so the heuristic recommends denial for exactly the accounts that must never lose Global Administrator. Combined with auto-apply, a single *Accept recommendations* click would have removed both emergency access accounts. This is a deliberate deviation from the CIS benchmark, which asks for recommendations to be enabled. The Maester test does not evaluate this setting.
 
 **`CA-Admin-Require-Phishing-Resistant-MFA` not extended to all users.** Phishing-resistant authentication is the baseline for privileged accounts and the target for everyone else. Instead of enforcing it tenant-wide, a measurement policy runs in Report-only.
 
@@ -101,6 +104,8 @@ The guest review covers zero groups at the moment, because no Microsoft 365 grou
 ## Results
 
 ### Maester – overall
+
+Re-run on 5 December, after the main hardening changes (screenshot 07).
 
 | Metric | Baseline | After | Change |
 |---|---|---|---|
@@ -113,16 +118,17 @@ The guest review covers zero groups at the moment, because no Microsoft 365 grou
 
 ### Maester – Entra ID
 
-| Metric | Baseline | After | Change |
-|---|---|---|---|
-| Pass rate | 49% | 52% | +3 pp |
-| Failed | 105 of 263 | 97 of 263 | −8 |
-| Conditional Access | 38 failed of 65 | 35 failed of 65 | −3 |
-| Privileged Identity Management | 12 failed of 16 | 12 failed of 16 | 0 |
-| External identities | 6 failed of 8 | 6 failed of 8 | 0 |
-| Device identity | 9 failed of 9 | 9 failed of 9 | 0 |
+| Metric | Baseline | 5 Dec re-run | 6 Dec final | Change |
+|---|---|---|---|---|
+| Pass rate | 49% | 52% | 53% | +4 pp |
+| Failed | 105 of 263 | 97 of 263 | 95 of 263 | −10 |
+| Conditional Access | 38 failed of 65 | 35 failed of 65 | 35 failed of 65 | −3 |
+| Identity Governance | not recorded | 2 failed of 9 | 0 failed of 9 | — |
+| Privileged Identity Management | 12 failed of 16 | 12 failed of 16 | 12 failed of 16 | 0 |
+| External identities | 6 failed of 8 | 6 failed of 8 | 6 failed of 8 | 0 |
+| Device identity | 9 failed of 9 | 9 failed of 9 | 9 failed of 9 | 0 |
 
-All eight resolved failures are in Entra ID: three in Conditional Access, five in other Entra ID areas. Overall failures also dropped by exactly eight, so nothing outside Entra ID changed. That matches the scope of the work.
+The 5 December re-run resolved eight failures, all in Entra ID: three in Conditional Access and five in other Entra ID areas. Overall failures dropped by exactly eight as well, so nothing outside Entra ID changed. The 6 December run, after the privileged-role review was rebuilt, resolved two more in Identity Governance and changed nothing else (screenshot 08).
 
 ### Identity Secure Score
 
@@ -130,7 +136,7 @@ Identity Secure Score was not re-measured after hardening. None of the changes i
 
 ### Reading the results
 
-A three-point gain is small, and that is the honest outcome. The most important change in this task, removing the single-method dependency of an emergency access account, is invisible to Maester, because Maester does not evaluate CA-excluded accounts. The tooling measured the routine improvements. The finding that mattered came from the manual review.
+A four-point gain in Entra ID is small, and that is the honest outcome. The most important change in this task, removing the single-method dependency of an emergency access account, is invisible to Maester, because Maester does not evaluate CA-excluded accounts. The tooling measured the routine improvements. The finding that mattered came from the manual review.
 
 ## Accepted risks
 
@@ -149,8 +155,7 @@ The Secure Score recommendation itself says, for emergency access accounts, *"do
 ### Other accepted risks
 
 - **Break-glass accounts are excluded from all Conditional Access policies.** This is by design. They are now protected by an Authenticator passkey and are reviewed quarterly through the PIM access review.
-- **Self-review on the privileged-role review.** The tenant has one administrator, so the reviewer approves his own Global Administrator assignment. In a real organisation the reviewer would be a second person.
-- **No change on non-response.** If the privileged-role review is ignored, access stays as it is. The review records the decision, it does not enforce one. This was chosen over the risk of losing a Global Administrator.
+- **Self-review on the privileged-role review.** The tenant has one administrator, so the reviewer approves his own Global Administrator assignment. The CIS benchmark expects a reviewer other than the administrator being reviewed, and in a real organisation that would be a second person.- **No change on non-response.** If the privileged-role review is ignored, access stays as it is. The review records the decision, it does not enforce one. This was chosen over the risk of losing a Global Administrator.
 - **`CA-All-Require-Phishing-Resistant-MFA` stays in Report-only.** Enforcing it would lock out any user without an Authenticator passkey.
 
 ### Open items
@@ -174,6 +179,7 @@ The Secure Score recommendation itself says, for emergency access accounts, *"do
 - An overall Maester score mixes products that exist with products that don't. Scoping the result to Entra ID turned 40% into a number that actually describes this tenant.
 - Access review recommendations are built for ordinary users. For emergency access accounts the 30-day sign-in heuristic points the wrong way, and with auto-apply that becomes a lockout risk.
 - Passkey profiles are additive. Registration cannot be tiered by adding a broader profile, because any user covered by the broader profile can use it.
+- A control that meets your own design can still fail a benchmark. The first privileged-role review was quarterly and covered two roles, while CIS expects monthly reviews of six. The benchmark also asks for recommendations to be enabled, which conflicts with protecting the break-glass accounts. A benchmark is a baseline to justify deviations against, not a script to follow blindly.
 - Not every point of a security score should be won. Documenting why a recommendation stays open is part of the work, not a failure to finish it.
 
 ## Evidence
@@ -186,12 +192,12 @@ evidence/task-34-tenant-security-assessment-and-hardening/
 ├── task-34-04-passkey-all-users-redacted.png
 ├── task-34-05-auth-methods-after-sms-off-redacted.png
 ├── task-34-06-ca-all-phishing-resistant-report-only-redacted.png
-├── task-34-07-ca-block-device-code-flow-redacted.png
-├── task-34-08-passwordless-capable-after-redacted.png
-├── task-34-09-access-reviews-recurring-redacted.png
-├── task-34-10-pim-role-reviews-redacted.png
-├── task-34-11-maester-after-summary-redacted.png
-└── task-34-12-maester-after-entra-id-redacted.png
+├── task-34-07-maester-after-summary-redacted.png
+├── task-34-08-maester-after-entra-id-redacted.png
+├── task-34-09-ca-block-device-code-flow-redacted.png
+├── task-34-10-passwordless-capable-after-redacted.png
+├── task-34-11-access-reviews-recurring-redacted.png
+└── task-34-12-pim-role-reviews-redacted.png
 ```
 
-Screenshots 01 to 03 record the baseline, including the Secure Score recommendation that listed both break-glass accounts as Dismissed. Screenshots 04 to 10 document the remediation. Screenshot 08 is the only record of the key finding's resolution, because the pre-fix state of `lab-bg-admin-02` was not captured before the change. Screenshots 11 and 12 show the Maester results after hardening.
+Screenshots 01 to 03 record the baseline, including the Secure Score recommendation that listed both break-glass accounts as Dismissed. Screenshots 04 to 06 and 09 to 12 document the remediation. Screenshot 10 is the only record of the key finding's resolution, because the pre-fix state of `lab-bg-admin-02` was not captured before the change. Screenshot 07 shows the overall Maester summary from the 5 December re-run, and screenshot 08 the final Entra ID breakdown from 6 December, after the privileged-role review was rebuilt.
