@@ -16,6 +16,8 @@ The baseline for this task is the Maester run of 6 December (`2026-12-06-before`
 | Device identity | 9 failed of 9 | 0 failed of 9 |
 | External identities | 6 failed of 8 | 1 failed of 8 |
 | Password protection | 3 failed of 14 | 0 failed of 14 |
+| User and directory settings | 3 failed of 15 | 0 failed of 15 |
+| Agent identities | 1 failed of 16 | 0 failed of 16 |
 
 ## Device identity
 
@@ -70,6 +72,29 @@ The custom banned password list and password protection for Windows Server Activ
 **The decision.** This tenant uses 3 and 900 to meet the benchmark in full. In a production tenant with real users and no defence-sector obligation, the values would be 5 and 120, with the two DISA tests documented as a deliberate deviation and the reasoning above recorded next to them. Knowing which of the two situations applies is the point: a benchmark states a position, it does not know the organisation it is being applied to.
 
 **Result:** 0 failed of 14.
+
+## User and directory settings, Agent identities
+
+Four failures across two feature areas, all of them properties of the same `authorizationPolicy` object in Microsoft Graph. None of them has a toggle in the Entra admin center, which is itself the lesson: a tenant can look fully configured in the portal and still carry defaults nobody has ever seen.
+
+| Property | Before | After | Test |
+|---|---|---|---|
+| `allowedToUseSSPR` | true | false | EIDSCA.AP01 |
+| `allowedToSignUpEmailBasedSubscriptions` | true | false | EIDSCA.AP05 |
+| `blockMsolPowerShell` | false | true | MT.1185 |
+| `defaultUserRolePermissions.allowedToCreateAgentIdentityBlueprints` | true | false | EIDSCA.AP15 |
+
+**Self-service password reset for administrators.** Turning this off means a password reset on a privileged account becomes a deliberate act performed by another administrator rather than a self-service transaction. The cost is a dependency on a second admin being available; the tenant covers that with two emergency access accounts holding passkeys. In a single-admin organisation this trade would need rethinking, because the fallback would be a support call to Microsoft.
+
+**Email-based subscriptions.** Self-service sign-up creates licences and identities that IT never provisioned and will not deprovision when the employee leaves. Blocking it costs one ticket when someone genuinely needs a product, and removes a class of shadow IT entirely.
+
+**MSOnline PowerShell.** The module is retired and no longer receives security updates, so blocking it closes an unsupported administrative path. This is the only one of the four that cannot be flipped blind in production: existing licence and user-management scripts frequently still import MSOnline and will break. The order there is to inventory the scripts, port them to Microsoft Graph PowerShell, and block afterwards. This lab had already moved to Microsoft Graph PowerShell in Task 32, so nothing depended on it.
+
+**Agent identity blueprints.** The default let any member user create agent identity blueprints. Restricting it is the same pattern Entra uses for application registration: deny by default, then grant through a role to the people who are supposed to do it. In an organisation investing in Copilot agents this is a real constraint rather than a formality, and the delegation step matters more than the restriction.
+
+**Two Graph lessons from this chapter.** The agent identity property exists only in the beta endpoint, so the fix needed two separate calls: `PATCH /v1.0/policies/authorizationPolicy` for the three stable properties, and the beta endpoint for the fourth. Beta also returns the policy as a collection rather than a single object, so the write target there is `/beta/policies/authorizationPolicy/authorizationPolicy`. Patching the collection URL returns 405 Method Not Allowed, which is the API telling you the shape of the resource rather than refusing the change.
+
+**Result:** User and directory settings 0 failed of 15, Agent identities 0 failed of 16.
 
 ## Accepted risks
 
