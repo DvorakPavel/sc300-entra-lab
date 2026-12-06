@@ -18,6 +18,7 @@ The baseline for this task is the Maester run of 6 December (`2026-12-06-before`
 | Password protection | 3 failed of 14 | 0 failed of 14 |
 | User and directory settings | 3 failed of 15 | 0 failed of 15 |
 | Agent identities | 1 failed of 16 | 0 failed of 16 |
+| Authentication methods | 9 failed of 32 | 5 failed of 32 |
 
 ## Device identity
 
@@ -95,6 +96,36 @@ Four failures across two feature areas, all of them properties of the same `auth
 **Two Graph lessons from this chapter.** The agent identity property exists only in the beta endpoint, so the fix needed two separate calls: `PATCH /v1.0/policies/authorizationPolicy` for the three stable properties, and the beta endpoint for the fourth. Beta also returns the policy as a collection rather than a single object, so the write target there is `/beta/policies/authorizationPolicy/authorizationPolicy`. Patching the collection URL returns 405 Method Not Allowed, which is the API telling you the shape of the resource rather than refusing the change.
 
 **Result:** User and directory settings 0 failed of 15, Agent identities 0 failed of 16.
+
+## Authentication methods
+
+Nine failures. Three settings closed four of them; the remaining five are deliberate.
+
+| Setting | Before | After | Test |
+|---|---|---|---|
+| Allow use of Microsoft Authenticator OTP | Yes | No | CISA.MS.AAD.3.3, EIDSCA.AM02 |
+| Microsoft Authenticator on companion applications | Enabled | Disabled | CIS.M365.5.2.3.10 |
+| Temporary Access Pass – One-time use | False (Microsoft default) | True | EIDSCA.AT02 |
+
+**Why the OTP code goes.** A six-digit code can be read aloud to an attacker on the phone. A push notification with number matching cannot be relayed the same way, because the number appears on the sign-in screen the caller does not control. The cost is offline sign-in: a code works without a data connection, a push does not. In this tenant passkeys cover that; in a production tenant the fallback is a Temporary Access Pass from the service desk.
+
+**Why one-time Temporary Access Pass.** Left at the Microsoft default, a pass can be used repeatedly for its whole lifetime. One-time use means an intercepted pass is worth one sign-in at most. The cost is a second call to the service desk when a new starter burns their pass before finishing registration.
+
+**Result:** 5 failed of 32.
+
+### What stays open, and why
+
+**Email OTP (CIS.M365.5.2.3.7, CISA.MS.AAD.3.5).** Both benchmarks want Email OTP disabled alongside SMS and voice. It stays enabled, because it is the last self-service recovery path a user has and the way an external collaborator without a Microsoft account redeems an invitation. Disabling it sends every forgotten password and every external invitation to the service desk.
+
+That decision is worth stating in full, because the direction of travel makes it temporary. Microsoft lists the methods usable for self-service password reset as Authenticator push notifications, hardware and software OATH tokens, SMS, voice call and Email OTP. Passkeys and FIDO2 keys are not on that list at all. Once SMS and voice retire in 2027 and if Email OTP is removed as the benchmarks ask, what remains is Authenticator push and OATH tokens — and the strongest credential in the tenant cannot be used to recover an account.
+
+The resolution is not a better self-service method. It is that password reset stops being the recovery event. In a passwordless tenant the user who loses their phone does not recover a password, they are issued a new credential: an identity check followed by a Temporary Access Pass from the service desk. Recovery moves back to a human on purpose, because a password recoverable by a code sent to an inbox is exactly as strong as that inbox. Email OTP stays here until SMS retirement actually lands, and the target state is TAP-based recovery rather than SSPR.
+
+**FIDO2 attestation (EIDSCA.AF03).** Enforcing attestation removes the QR-code cross-device registration path on iOS, which is the only way a workstation without biometrics or a security key can register a passkey — the constraint already documented in Task 10. Enforcing it here would make passkey registration impossible on the lab's own hardware.
+
+**FIDO2 key restrictions (EIDSCA.AF04).** AAGUID restrictions exist in this tenant, but in the passkey profile created in Task 34 rather than in the legacy FIDO2 configuration the test reads. The control is present; the test looks in the older location.
+
+**Members who are not MFA capable (CIS.M365.5.2.3.4).** Twenty-one member users have no usable MFA method. This is the direct consequence of disabling SMS and voice in Task 34: users whose only registered method was a phone were left with nothing. The order was wrong. In production the sequence is to report on users whose only method is SMS, drive them onto Authenticator or a passkey, confirm coverage, and disable the old methods last. Entra provides the tool for the middle step — a registration campaign that prompts users to set up Authenticator at sign-in. In this tenant the finding cannot be closed, because the accounts are demonstration users who never sign in and so never see the prompt.
 
 ## Accepted risks
 
