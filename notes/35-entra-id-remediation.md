@@ -1,0 +1,62 @@
+# Task 35 – Entra ID Remediation by Feature
+
+**Date:**
+2026-12-06
+
+## Goal
+
+Work through every failing Maester test in the Entra ID product, one feature area at a time, fixing what can be fixed and documenting the rest with the reason it stays open. Each decision is judged as if the tenant were in production: the secure option wins unless it costs the business more than the risk it removes.
+
+## Methodology
+
+The baseline for this task is the Maester run of 6 December (`2026-12-06-before`): 93 failing tests in Entra ID, 54% pass rate. Every failure was read from the JSON report and sorted into three groups — a single tenant setting, a change needing design work, or an accepted deviation. Each feature area was then remediated and measured with its own Maester run, so the effect of each chapter is isolated.
+
+| Feature area | Before | After |
+|---|---|---|
+| Device identity | 9 failed of 9 | 0 failed of 9 |
+| External identities | 6 failed of 8 | 1 failed of 8 |
+
+## Device identity
+
+Nine failures, all of them tenant settings rather than anything requiring Intune or enrolled devices. The defaults let any user join a device, gave every joining user local administrator rights on the device they joined, and gave every Global Administrator local administrator rights on every device.
+
+| Setting | Before | After |
+|---|---|---|
+| Users may join devices to Microsoft Entra | All | Selected (`GRP-LAB-ADMINS`) |
+| Maximum number of devices per user | 50 | 10 |
+| Global administrator role is added as local administrator during join | Yes | No |
+| Registering user is added as local administrator during join | All | None |
+| Enable Microsoft Entra Local Administrator Password Solution (LAPS) | No | Yes |
+| Restrict users from recovering the BitLocker key(s) for their owned devices | No | Yes |
+
+Two settings were deliberately left alone. *Users may register their devices* is not evaluated by any test and restricting it would block personal-device registration scenarios. *Require multifactor authentication to register or join devices* stays off because the admin centre itself recommends handling that requirement in Conditional Access, which this tenant already does.
+
+**Configured, not exercised:** the LAPS tenant switch alone does not rotate any password. It has to be paired with a client-side policy on each device that sets BackUpDirectory to Microsoft Entra ID, and only Entra joined or hybrid joined devices are supported. With no devices in the tenant, the setting is correct but unproven.
+
+**Result:** 0 failed of 9.
+
+## External identities
+
+Six failures covering three independent questions: who may invite guests, where guests may be invited from, and what a guest can see once they arrive.
+
+| Setting | Before | After |
+|---|---|---|
+| Guest user access | Limited access to properties and memberships of directory objects | Restricted to properties and memberships of their own directory objects |
+| Guest invite settings | Member users and users assigned to specific admin roles | Only users assigned to specific admin roles |
+| Collaboration restrictions | Deny invitations to the specified domains | Allow invitations only to the specified domains (`outlook.com`) |
+
+The invite restriction does not centralise invitations onto administrators. Users holding the Guest Inviter role can still invite, so the capability is delegated through a role instead of being available to every member. That keeps the business able to onboard partners without a ticket.
+
+Moving from a deny list to an allow list is the same reasoning applied to domains: a blocklist of bad domains is never complete, while an allow list states the domains the organisation has actually decided to work with. The cost is that adding a new partner domain becomes a deliberate step.
+
+**Result:** 1 failed of 8. See Accepted risks.
+
+## Accepted risks
+
+**Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
+
+This was not done. Blocking the inbound default is a tenant-wide switch whose blast radius is every existing collaboration: Microsoft's own guidance warns that changing inbound or outbound defaults to Block access can block existing business-critical access to applications. It is also not a single control — blocking all external users and groups requires blocking access to all internal applications as well, and it can break cross-tenant synchronisation where that is configured. In an organisation of any size, the realistic outcome of flipping it without a per-partner allow list already in place is that collaboration stops working on Monday morning and the setting is reverted by lunchtime.
+
+The risk the benchmark is aiming at is uncontrolled inbound collaboration. That risk is addressed here on two other layers: invitations are limited to holders of an administrative or Guest Inviter role, and they can only be sent to an explicit allow list of domains. An attacker cannot invite themselves in, and a well-meaning employee cannot invite an unapproved domain. What remains open is a default that only matters once an invitation has already been approved.
+
+The correct production sequence, if this were to be closed, is to enumerate partner tenants first, create organisation-specific inbound settings for each, verify them, and only then change the default. That is a project, not a setting, and it is out of scope for this tenant, which exists to demonstrate B2B collaboration.
