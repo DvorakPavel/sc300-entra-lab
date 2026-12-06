@@ -15,6 +15,7 @@ The baseline for this task is the Maester run of 6 December (`2026-12-06-before`
 |---|---|---|
 | Device identity | 9 failed of 9 | 0 failed of 9 |
 | External identities | 6 failed of 8 | 1 failed of 8 |
+| Password protection | 3 failed of 14 | 0 failed of 14 |
 
 ## Device identity
 
@@ -50,6 +51,25 @@ The invite restriction does not centralise invitations onto administrators. User
 Moving from a deny list to an allow list is the same reasoning applied to domains: a blocklist of bad domains is never complete, while an allow list states the domains the organisation has actually decided to work with. The cost is that adding a new partner domain becomes a deliberate step.
 
 **Result:** 1 failed of 8. See Accepted risks.
+
+## Password protection
+
+Three failures, all about the smart lockout thresholds. The tenant was running a threshold of 10 failed attempts with a 120-second lockout.
+
+| Setting | Before | After |
+|---|---|---|
+| Lockout threshold | 10 | 3 |
+| Lockout duration in seconds | 120 | 900 |
+
+The custom banned password list and password protection for Windows Server Active Directory were already enabled and were left untouched.
+
+**What smart lockout already does.** Entra ID keeps separate lockout counters for familiar and unfamiliar locations, so an attacker hitting an account from an unknown address does not consume the attempts of the genuine user at their desk. The lockout period also lengthens automatically with repeated attempts, so a short base duration does not hand an attacker unlimited retries.
+
+**What the thresholds cost.** A threshold of 3 means a user who mistypes a password twice and then leaves Caps Lock on is locked out for fifteen minutes. In an organisation of any size that converts directly into helpdesk volume, and it stops a password spray no earlier than a threshold of 5 would. The DISA STIG values exist for Department of Defense environments, where that trade is the right one.
+
+**The decision.** This tenant uses 3 and 900 to meet the benchmark in full. In a production tenant with real users and no defence-sector obligation, the values would be 5 and 120, with the two DISA tests documented as a deliberate deviation and the reasoning above recorded next to them. Knowing which of the two situations applies is the point: a benchmark states a position, it does not know the organisation it is being applied to.
+
+**Result:** 0 failed of 14.
 
 ## Accepted risks
 
