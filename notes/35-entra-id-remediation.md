@@ -19,6 +19,7 @@ The baseline for this task is the Maester run of 6 December (`2026-12-06-before`
 | User and directory settings | 3 failed of 15 | 0 failed of 15 |
 | Agent identities | 1 failed of 16 | 0 failed of 16 |
 | Authentication methods | 9 failed of 32 | 5 failed of 32 |
+| Applications | 5 failed of 11 | 1 failed of 11 |
 
 ## Device identity
 
@@ -126,6 +127,35 @@ The resolution is not a better self-service method. It is that password reset st
 **FIDO2 key restrictions (EIDSCA.AF04).** AAGUID restrictions exist in this tenant, but in the passkey profile created in Task 34 rather than in the legacy FIDO2 configuration the test reads. The control is present; the test looks in the older location.
 
 **Members who are not MFA capable (CIS.M365.5.2.3.4).** Twenty-one member users have no usable MFA method. This is the direct consequence of disabling SMS and voice in Task 34: users whose only registered method was a phone were left with nothing. The order was wrong. In production the sequence is to report on users whose only method is SMS, drive them onto Authenticator or a passkey, confirm coverage, and disable the old methods last. Entra provides the tool for the middle step — a registration campaign that prompts users to set up Authenticator at sign-in. In this tenant the finding cannot be closed, because the accounts are demonstration users who never sign in and so never see the prompt.
+
+## Applications
+
+Five failures, four of them about how applications authenticate themselves.
+
+A client secret is a long string an application must store somewhere in order to use it, which means it ends up in configuration files, repositories, environment variables and chat messages. Unlike a user password there is nobody behind it to notice it has leaked, and by default it does not have to expire. Application management policies are the tenant-level control over that.
+
+| Setting | Before | After | Test |
+|---|---|---|---|
+| Block password addition | Not configured | On | CIS.M365.5.1.5.3 |
+| Restrict max password lifetime | Not configured | On, 180 days | CIS.M365.5.1.5.4 |
+| Block custom passwords | Not configured | On | CIS.M365.5.1.5.5 |
+| Restrict max certificate lifetime | Not configured | On, 180 days | CIS.M365.5.1.5.6 |
+
+In the admin center these sit under Entra ID > Enterprise apps > Application policies. Each maps to a Graph restriction: Block password addition sets `passwordAddition` together with `symmetricKeyAddition`, Restrict max password lifetime sets `passwordLifetime` with `symmetricKeyLifetime`, Restrict max certificate lifetime sets `asymmetricKeyLifetime`, and Block custom passwords sets `customPasswordAddition`.
+
+**Nothing in the tenant broke.** The restrictions govern the addition of new credentials, not the use of existing ones; token issuance for applications that already hold a secret is unaffected. The client secret created for `LAB-App-Registration-Test` in Task 14 continued to work.
+
+**Why blocking secrets outright is defensible here.** Removing passwords as an option only makes sense if the alternatives are proven. This tenant had already done that work: certificate-based application authentication and a managed identity were both built and exercised in Task 23. The policy therefore closes a path the tenant no longer needs rather than one it still depends on.
+
+In production the same change needs scoping before it is enabled tenant-wide, because plenty of SaaS integrations still only support a client secret. The policy supports "All applications with exclusions" and "Select applications" for exactly that reason, and the honest order is to inventory which applications hold secrets, migrate what can be migrated, exclude what cannot, and then enforce.
+
+**Result:** 1 failed of 11.
+
+### What stays open, and why
+
+**Explicit assignment for high-privilege first-party applications (MT.1186).** Nine Microsoft-published applications, including Microsoft Azure PowerShell and Azure CLI, do not require a user to be assigned before they can be used. Turning on "Assignment required" for them would mean only assigned users could run those tools.
+
+That change was not made, and the reason is operational rather than philosophical: those applications are how the tenant is administered and how Maester itself connects. Enabling the requirement without assigning an administrator first removes the tooling needed to undo it. The sequence that makes it safe is to assign the administrator group to each application, confirm that `Connect-MgGraph` and `Connect-Maester` still work, and only then enable the requirement one application at a time. That is a task in its own right, and it is recorded here as outstanding rather than accepted.
 
 ## Accepted risks
 
