@@ -20,6 +20,7 @@ The baseline for this task is the Maester run of 6 December (`2026-12-06-before`
 | Agent identities | 1 failed of 16 | 0 failed of 16 |
 | Authentication methods | 9 failed of 32 | 5 failed of 32 |
 | Applications | 5 failed of 11 | 1 failed of 11 |
+| Privileged Identity Management | 12 failed of 16 | 3 failed of 16 |
 
 ## Device identity
 
@@ -156,6 +157,58 @@ In production the same change needs scoping before it is enabled tenant-wide, be
 **Explicit assignment for high-privilege first-party applications (MT.1186).** Nine Microsoft-published applications, including Microsoft Azure PowerShell and Azure CLI, do not require a user to be assigned before they can be used. Turning on "Assignment required" for them would mean only assigned users could run those tools.
 
 That change was not made, and the reason is operational rather than philosophical: those applications are how the tenant is administered and how Maester itself connects. Enabling the requirement without assigning an administrator first removes the tooling needed to undo it. The sequence that makes it safe is to assign the administrator group to each application, confirm that `Connect-MgGraph` and `Connect-Maester` still work, and only then enable the requirement one application at a time. That is a task in its own right, and it is recorded here as outstanding rather than accepted.
+
+## Privileged Identity Management
+
+Twelve failures, covering three separate problems: standing privilege, no approval on activation, and no alerting when privileged roles move.
+
+### Telling the tool what an emergency account is
+
+Two of the tests reported five permanent Global Administrator assignments, including both break-glass accounts. Maester supports this case directly through the `EmergencyAccessAccounts` setting in `maester-config.json`, which was empty. Filling it in changed no tenant setting; it corrected the baseline the tool was measuring against, and the break-glass accounts began reporting as emergency access candidates rather than findings. Several Entra recommendation tests cleared at the same time, because break-glass accounts were the only users failing them.
+
+### Approval on activation
+
+| Role | Setting | Value |
+|---|---|---|
+| Global Administrator | Require approval to activate | Yes, approver `lab-admin` |
+| Privileged Role Administrator | Require approval to activate | Yes, approver `lab-admin` |
+
+Activation settings apply to the transition from eligible to active. Break-glass accounts hold permanent active assignments and never perform that transition, so the approval requirement does not touch them. That distinction was verified in the tenant before the change was saved, by confirming both accounts sit under Active assignments rather than Eligible.
+
+### Alerting on privileged role changes
+
+Notifications were enabled for eight roles: Global, Privileged Role, User, Exchange, SharePoint, Application, Cloud Application and Hybrid Identity Administrator. Each role has three notification groups — assignment as eligible, assignment as active, and activation — and an additional recipient was added to every one of them.
+
+This is the control that blocks nothing and matters most. An attacker who grants themselves a privileged role does not generate an error; they generate an email.
+
+The approach was tested on two roles before the remaining six were configured, by running the single test `CISA.MS.AAD.7.7` and confirming Global Administrator and Privileged Role Administrator had dropped out of the failure list. The benchmark documentation does not state what the test considers sufficient, so verifying on a sample avoided eighteen speculative edits.
+
+### Removing standing privilege
+
+| Principal | Role | Before | After |
+|---|---|---|---|
+| `Pavel_Lab` | Global Administrator | Permanent active | Permanently eligible |
+| `Pavel_Lab` | User Administrator | Active until Apr 2027 | Permanently eligible |
+| `lab-user-03` | Identity Governance Administrator | Permanent active | Permanently eligible |
+
+Eligible assignments were made permanent rather than time-bound. A time-bound eligible assignment expires, and in a tenant with one administrator an expiry would leave nobody able to activate the role. The benchmark asks for assignments to be eligible rather than active; it does not ask for the eligibility itself to expire.
+
+The activation path was exercised end to end before any standing assignment was removed: request raised by `Pavel_Lab`, approval granted by `lab-admin`, role activated for an eight-hour window.
+
+### Four things PIM enforces that are worth knowing
+
+- **A role already held permanently cannot be activated.** Attempting it returns "The Role assignment already exists", which forces the removal of the standing assignment before the just-in-time path can be tested. The safe order is therefore to create the eligible assignment, keep an emergency account signed in, remove the standing assignment, and activate immediately.
+- **An administrator cannot remove their own role assignment.** PIM returns "You cannot update self assignment for this role" and requires another administrator. This is a deliberate guard against an admin cutting off their own access, and it is the one point in this task where an emergency access account had to be used to perform an action. In production that would be a second administrator account rather than a break-glass account.
+- **An assignment cannot be removed within five minutes of being created.** The portal reports "The Active duration is too short".
+- **An approver does not need a privileged role.** `lab-admin` holds no directory role and could still open Approve requests and grant the activation.
+
+**Result:** 3 failed of 16.
+
+### What stays open, and why
+
+**Permanent active assignments for break-glass accounts (CISA.MS.AAD.7.4, DISA.V-270335).** Both tests report the two emergency access accounts as holding Global Administrator without expiration. Neither test reads the emergency account list, so the only way to make them pass is to remove the permanent assignment — which is the same as not having break-glass accounts at all. An emergency account that needs activation, approval or renewal is not available during the emergency it exists for. This is accepted deliberately and is the clearest example in the tenant of a benchmark that cannot distinguish a gap from a design.
+
+**Stale privileged accounts (MT.1029).** `lab-bg-admin-01` and `lab-user-03` had not signed in for 30 days. Both were signed in to clear the finding, which was verified interactively rather than captured as evidence. The test reads a PIM alert rather than the sign-in log, so the result is expected to clear on the next alert refresh rather than immediately. The underlying point is sound: an account holding privilege that nobody ever uses is an account nobody would notice being used.
 
 ## Accepted risks
 
