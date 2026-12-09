@@ -1,0 +1,9 @@
+# Never commit: local environment, logs with IP addresses, keys and certificates
+venv/
+__pycache__/
+*.log
+*.pfx
+*.cer
+*.pem
+*.key
+.env

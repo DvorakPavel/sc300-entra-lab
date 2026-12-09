@@ -76,6 +76,8 @@ Three deviations from Microsoft's sample:
 
 ### Server
 
+Source code: [`tools/task-36-entra-mcp/`](../tools/task-36-entra-mcp/) – server, launcher and setup instructions, without tenant identifiers, keys or logs.
+
 - Python 3.13, MCP Python SDK 2.3 (`MCPServer`), MSAL 1.39, uvicorn.
 - Two tools, both issuing HTTP GET only: `tenant_info` (organisation, verified domains, SKUs) and `graph_get` (any `/v1.0/` or `/beta/` path). Paths for any other host are rejected, including paging links that do not point to `graph.microsoft.com`.
 - Every HTTP request without `Authorization: Bearer <API key>` gets `401` before it reaches MCP. The key is compared in constant time.
