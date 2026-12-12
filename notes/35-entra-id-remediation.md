@@ -300,6 +300,21 @@ A trusted-location exemption from MFA belongs to a time when being in the office
 
 **Result:** all four tests passed.
 
+### Session lifetime, split by persona
+
+| Policy | Users | Sign-in frequency | Persistent browser | State | Test |
+|---|---|---|---|---|---|
+| `CA-Session-Management-All-Users` (was `CA-Session-Management`) | All users | 7 days | Not configured | Report-only → On | CIS.M365.5.2.2.13 |
+| `CA-Admin-Session-Management-4h` (new) | 16 admin roles + `GRP-LAB-ADMINS` | 4 hours | Never persistent | On | CIS.M365.5.2.2.4 |
+
+The original session policy from Task 29 applied *Every time* and *Never persistent* to every user. Switched on, it would have asked everyone to sign in again on every access and after every browser restart, which is why it had sat in Report-only since. It was protecting nobody and could not be enabled as it stood.
+
+The fix was to stop asking one policy to serve two audiences. Ordinary users get a seven-day ceiling: a stolen refresh token stops working within a week instead of riding the 90-day rolling default, at the cost of one sign-in a week, and the *Stay signed in* prompt is left as it is. Administrators get a separate, stricter policy: a stolen admin session is usable for four hours at most and does not survive a closed browser, at the cost of a passkey prompt roughly twice a working day. Where both policies apply to an administrator, the stricter one wins. The admin policy targets the same sixteen roles as the phishing-resistant MFA policy plus `GRP-LAB-ADMINS`, for the same reason: role targeting alone misses PIM-eligible administrators.
+
+Splitting by audience also makes each policy testable on its own and readable in a sign-in log. The existing policy was renamed because its old name said neither whom it applied to nor what it did.
+
+**Result:** CIS.M365.5.2.2.4 and CIS.M365.5.2.2.13 passed.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
