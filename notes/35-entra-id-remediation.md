@@ -264,6 +264,22 @@ Without *Every time*, a medium- or high-risk sign-in could be satisfied by an MF
 
 **Result:** CIS.M365.5.2.2.7 passed.
 
+### Phishing-resistant MFA for every administrative role
+
+| Policy | Setting | Before | After | Test |
+|---|---|---|---|---|
+| `CA-Admin-Require-Phishing-Resistant-MFA` | Users > Directory roles | 4 roles | 16 roles | CIS.M365.5.2.2.5, CIS.M365.5.2.2.1 |
+
+The policy covered Global, User, Helpdesk and Intune Administrator. It did not cover Privileged Role Administrator, which can grant any role, Conditional Access Administrator, which can switch this policy off, or Privileged Authentication Administrator, which can reset an administrator's methods. Any of those roles was a way around the passkey requirement built in Task 10. The twelve roles the CIS benchmark lists were added; Intune Administrator stays although CIS does not require it.
+
+`GRP-LAB-ADMINS` stays in the policy. Directory role targeting only covers active assignments, so an administrator holding a role as PIM-eligible would sign in without the passkey and then activate it. The group is what closes that gap.
+
+Before the change, every holder of the added roles was checked in the tenant: the only one was `lab-claude-reader` with Global Reader, already a member of `GRP-LAB-ADMINS` with a registered passkey, so nobody could be locked out. In production the order matters: every helpdesk and password administrator needs an Authenticator passkey before this change, not after it.
+
+**Result:** CIS.M365.5.2.2.5 and CIS.M365.5.2.2.1 passed.
+
+**What stays open:** CISA.MS.AAD.3.6. The test's source code only accepts an authentication strength named exactly *Phishing-resistant MFA*, the built-in one. `AS-Passkey-Authenticator-Only` is stricter, because it allows only the Microsoft Authenticator AAGUIDs, but the test cannot read a custom strength. Going back to the built-in strength would make the test pass and the control weaker.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
