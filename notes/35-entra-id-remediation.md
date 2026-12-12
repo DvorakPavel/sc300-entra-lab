@@ -335,6 +335,22 @@ Passkey registration was not attempted. For a user in scope of self-service pass
 
 **Result:** the control works as designed; both tests that evaluate it stay red for the reasons above.
 
+### Unknown and unsupported device platforms
+
+| Policy | Users | Platforms | Grant | State | Test |
+|---|---|---|---|---|---|
+| `CA-Block-Unknown-Device-Platforms` (new) | All users except emergency access | Include any; exclude Windows, macOS, iOS, Android | Block | Report-only → On | MT.1015 |
+
+Conditional Access reads the device platform from the client's user agent. A client that reports no platform, or an unusual one, falls outside every platform-scoped control; tools and scripts that do not bother to disguise themselves are exactly that kind of client. Following Microsoft's guidance, everything is blocked except the platforms the organisation actually uses: Windows for the admin workstation, iOS and Android because the Authenticator passkey profile allows both, and macOS because an external reviewer is expected to assess the tenant from a Mac. Linux and anything unidentified stay blocked.
+
+This is a supporting control, not a primary one. A user agent can be spoofed, and an attacker presenting as Windows passes it; MFA is what stops them. Its value is in removing the clients that do not try.
+
+**Report-only first.** The policy ran in Report-only before it was enabled, and the sign-in log was checked for its effect: eleven Windows sign-ins by the daily administrator, including service-to-service calls whose own user agent reported Linux, were all *Report-only: Not applied* because the platform was excluded (screenshot 34). Entra evaluates such calls against the platform of the original browser session, not the calling service, which is also why the Claude connector's server-side token refreshes are seen as Windows.
+
+**A mistake caught before it mattered.** As first created, the policy excluded `lab-bg-admin-02` and `lab-claude-reader` instead of both emergency access accounts. The policy overview shows only *specific users excluded*, so the error was invisible in the portal and was found by reading the policy's exclusions from the audit log. It was corrected while still in Report-only. Exclusions are verified by their object IDs, not by a summary line.
+
+**Result:** MT.1015 passed (screenshot 35). The test only checks that an enabled policy blocks with *All* platforms included; it does not look at the exclusions, so a policy excluding every platform would pass it too.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
