@@ -351,6 +351,23 @@ This is a supporting control, not a primary one. A user agent can be spoofed, an
 
 **Result:** MT.1015 passed (screenshot 35). The test only checks that an enabled policy blocks with *All* platforms included; it does not look at the exclusions, so a policy excluding every platform would pass it too.
 
+### Terms of use for every member, and retiring the HR pilot
+
+| Policy | Change | Before | After | Test |
+|---|---|---|---|---|
+| `CA-Pilot-HR-Require-MFA` | Deleted (soft delete) | On, `GRP-LAB-HR` | — | MT.1035 |
+| `CA-Require-Terms-of-Use` | Users | `GRP-LAB-HR` | All users; exclude guests and external users, and the emergency access accounts | MT.1035 |
+
+**Why it matters.** A Conditional Access policy scoped to a group is only as strong as the control over that group's membership. `GRP-LAB-HR` is an ordinary security group: anyone who can manage its members (a Groups or User Administrator, or an owner of the group) decides who the policy applies to, without touching Conditional Access at all. MT.1035 flags exactly this: every group referenced by an enabled or report-only policy must be either role-assignable or in a restricted management administrative unit, so that only privileged roles can change it. As an exclusion the same weakness is worse: adding an account to the group would take it out of the policy.
+
+**Why removing the group, not protecting it.** Both policies that still referenced the group had outlived the reason for targeting it. The HR MFA pilot from Task 06 had been fully superseded since `CA-Require-MFA-All-Users` started applying to everyone (see *MFA for all users, everywhere*), so it enforced nothing the broad policy did not. It was deleted rather than switched off: a disabled policy is clutter that a later reader has to explain and that can be switched back on without the context of why it was retired. Deletion is not final either: the policy went into a soft-deleted state that the portal can restore, and the audit log kept its full configuration. The acceptable use policy had been piloted on HR in Task 21 and was meant for everyone; it now applies to all members. Guests are excluded because the terms are written for the organisation's own members, and an external reviewer is expected to sign in as a guest.
+
+The remaining group in Conditional Access, `GRP-LAB-ADMINS`, is role-assignable and therefore already protected.
+
+**Seen working.** The first sign-in by the daily administrator after the change was interrupted with error 50158 and `CA-Require-Terms-of-Use` as *Failure*, which is the redirect to the terms, not a rejection; after acceptance the next sign-ins showed the policy as *Success* (screenshot 37). The policy assignment is in screenshot 36.
+
+**Result:** MT.1035 passed.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
