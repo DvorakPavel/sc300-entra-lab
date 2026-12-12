@@ -210,6 +210,44 @@ The activation path was exercised end to end before any standing assignment was 
 
 **Stale privileged accounts (MT.1029).** `lab-bg-admin-01` and `lab-user-03` had not signed in for 30 days. Both were signed in to clear the finding, which was verified interactively rather than captured as evidence. The test reads a PIM alert rather than the sign-in log, so the result is expected to clear on the next alert refresh rather than immediately. The underlying point is sound: an account holding privilege that nobody ever uses is an account nobody would notice being used.
 
+## Microsoft 365 organisation settings
+
+The scope widened here from Entra ID to the Microsoft 365 product, because its failures are tenant-wide settings in the same identity boundary: who can bring new apps, storage and licences into the organisation, and how long an unattended browser session stays open. Five tests failed in the morning run of 12 December (`2026-12-12-ca-before`); four were fixed, one stays open.
+
+| Setting | Before | After | Test |
+|---|---|---|---|
+| Let users access the Office Store | On | Off | CIS.M365.1.3.4 |
+| Let users start trials on behalf of your organization | On | Off | CIS.M365.1.3.4 |
+| Let users open files stored in third-party storage services in Microsoft 365 on the web | On | Off | CIS.M365.1.3.7 |
+| Idle session timeout | Not configured | 3 hours | CIS.M365.1.3.2 |
+| Public Microsoft 365 groups | 8 | 0 | CIS.M365.1.2.1 |
+
+**User owned apps and trials.** A trial or an add-in a user acquires on their own creates access to company data and licences that IT never approved and will not remove at offboarding. This is the same reasoning as blocking email-based subscriptions in the User settings chapter: deny by default, and let an administrator add what the business actually needs, centrally, through Integrated apps. The cost is a ticket when someone genuinely needs a trial.
+
+**Third-party storage.** When Office on the web opens files straight from Dropbox, Box or Google Drive, company documents live in storage the tenant does not govern: no DLP, no retention, no sensitivity labels, no audit trail. With the setting off, the web apps work only against OneDrive and SharePoint. A partner's Dropbox file has to be downloaded and uploaded first, which is friction, not a stop.
+
+**Idle session timeout.** The control has two halves. The timeout itself is an organisation-wide setting in the Microsoft 365 admin center and cannot be scoped to users or groups. A Conditional Access policy with *Use app enforced restrictions* limits where it triggers. `CA-O365-Browser-App-Enforced-Restrictions` follows Microsoft's configuration for this case: All users except the two emergency access accounts, Office 365 as the target, client apps limited to Browser, and the session control enabled. The timeout affects only web apps, never the desktop or mobile clients, and users who chose *Stay signed in*, or who sign in from a compliant or joined device, are not signed out. It also silently does nothing in a browser that blocks third-party cookies, which is worth knowing before anyone relies on it.
+
+**Public groups.** Anyone in the organisation can join a public Microsoft 365 group and read everything in it. All eight were Microsoft demo groups and were switched to Private in one pass with Microsoft Graph PowerShell (`Update-MgGroup -Visibility Private`); the change is recorded in the audit log as `IsPublic` going from true to false.
+
+**Result:** 1 failed of the 9 evaluated Microsoft 365 tests, down from 5.
+
+### What stays open, and why
+
+**New groups are public by default.** A Microsoft 365 group created without a visibility value is Public, so the test will fail again the first time someone creates a team. The durable fix is to restrict who can create Microsoft 365 groups, which takes self-service Teams creation away from users. That trade is not worth making by default and is left as a decision for an organisation that has a reason to make it.
+
+**Self-service purchase.** *Self-service trials and purchases* is a separate control from the trial setting above and is not evaluated by any test. It closes the same shadow-IT path with a credit card instead of a trial and belongs on the same review list.
+
+**Administrative accounts with full licences (CIS.M365.1.1.4).** See the Roles section.
+
+**Application enforced restrictions (MT.1019).** This test and CIS.M365.1.3.2 describe the same policy in two shapes that exclude each other. CIS requires the client apps condition to be Browser only, matching Microsoft's idle session timeout guidance. MT.1019 requires the policy to apply to all client apps, matching the generic template. One policy cannot pass both, and a second policy written only to satisfy the other test would enforce nothing, because SharePoint still grants full access to unmanaged devices. The test stays red as a conflict between definitions rather than a missing control.
+
+### A regression the re-run caught
+
+The measurement run after this chapter turned two previously green tests red: CIS.M365.5.3.1 and ASD.ISM-1649. Neither is a Microsoft 365 test. Between the two runs, the Global Administrator assignment of `lab-bg-admin-01` had been changed from permanent to time-bound, ending in June 2027. Maester only treats an emergency access account as such when its assignment has no end date, so it reported the account as standing privilege.
+
+The test result was the smaller problem. A time-bound assignment on a break-glass account is the same failure mode as the key finding of Task 34: half of the emergency access capability would have expired quietly, months later, with nothing to flag it. The assignment was set back to permanent and verified in the tenant. The point is that a check made green by tool configuration (`EmergencyAccessAccounts`) can be undone by one change in the tenant, and only a re-run shows it.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
