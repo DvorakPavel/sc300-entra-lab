@@ -248,6 +248,22 @@ The measurement run after this chapter turned two previously green tests red: CI
 
 The test result was the smaller problem. A time-bound assignment on a break-glass account is the same failure mode as the key finding of Task 34: half of the emergency access capability would have expired quietly, months later, with nothing to flag it. The assignment was set back to permanent and verified in the tenant. The point is that a check made green by tool configuration (`EmergencyAccessAccounts`) can be undone by one change in the tenant, and only a re-run shows it.
 
+## Conditional Access
+
+The largest feature area: 34 failed of 65 in the morning run of 12 December. Before any change, the live configuration of all fourteen policies was read directly from the tenant rather than trusted from earlier notes, and every change below was verified the same way after saving. Each step was measured with a run of only the tests it targets, so a result can be traced to a single change. Both emergency access accounts stay excluded from every policy.
+
+### Sign-in risk requires fresh MFA
+
+| Policy | Setting | Before | After | Test |
+|---|---|---|---|---|
+| `CA-Risk-SignIn-Require-MFA` | Session > Sign-in frequency | Not configured | Every time | CIS.M365.5.2.2.7 |
+
+Without *Every time*, a medium- or high-risk sign-in could be satisfied by an MFA claim the session already carried. That is exactly the case the policy exists for: an attacker replaying a stolen session after an adversary-in-the-middle phish already holds a claim. *Every time* forces a fresh MFA inside the risky sign-in itself, which matches Microsoft's own configuration for this policy. Nobody notices it unless their sign-in is scored as risky.
+
+**Configured, not exercised:** the developer tenant generates no real risk detections, so the policy has not been triggered.
+
+**Result:** CIS.M365.5.2.2.7 passed.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
