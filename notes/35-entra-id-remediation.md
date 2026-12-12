@@ -280,6 +280,26 @@ Before the change, every holder of the added roles was checked in the tenant: th
 
 **What stays open:** CISA.MS.AAD.3.6. The test's source code only accepts an authentication strength named exactly *Phishing-resistant MFA*, the built-in one. `AS-Passkey-Authenticator-Only` is stricter, because it allows only the Microsoft Authenticator AAGUIDs, but the test cannot read a custom strength. Going back to the built-in strength would make the test pass and the control weaker.
 
+### MFA for all users, everywhere
+
+| Policy | Setting | Before | After | Tests |
+|---|---|---|---|---|
+| `CA-Require-MFA-All-Users` | Network | Include `LAB-Trusted-Office-Network` | Not configured | CIS.M365.5.2.2.2, ASD.ISM-1504, DISA.V-270233, DISA.V-267341 |
+
+**The finding.** The baseline MFA policy had its named location in *Include*, not *Exclude*. It required MFA only for sign-ins from the one trusted IP address and from nowhere else, the opposite of what Task 22 intended and of what its note and screenshot describe. The location also no longer matched the lab's current public IP, so in practice the policy applied to nobody. Administrators were still covered by their own policy and the HR pilot group by `CA-Pilot-HR-Require-MFA`, but every other user could sign in from the internet with a password alone.
+
+Nobody noticed because the person testing the tenant was always an administrator and always got an MFA prompt, from a different policy. Maester reported the policy only as *locations are limited*; the inversion was found by reading the live configuration.
+
+**The gap, demonstrated.** A sign-in as `lab-user-06`, a finance user with no registered method, succeeded to OfficeHome with *single-factor authentication*, and the sign-in log showed `CA-Require-MFA-All-Users` as *Not applied* because the location condition was not met (screenshot 27). The registration screen the user saw on the way in offered *Skip setup*: it was the self-service password reset registration prompt, a reminder rather than a control.
+
+**The fix.** The network condition was removed, so the policy applies to all users, all resources, from every location. After the change the same user was stopped with error 50072, *you must enroll in multi-factor authentication*, and the sign-in log showed the policy as *Failure*, which here means it applied and the user could not yet satisfy it (screenshot 28). Registration was deliberately not completed: an unmanaged method on a demo account adds nothing, and the account is reused later to demonstrate onboarding with a Temporary Access Pass.
+
+A trusted-location exemption from MFA belongs to a time when being in the office meant being trusted. With hybrid work and token theft that assumption no longer holds, and the cost of removing it is close to zero: after one MFA the session carries the claim, so office users see no more prompts than before.
+
+**Two lessons from verifying it.** The first sign-in after saving, 26 seconds later, was still evaluated against the old policy; a Conditional Access change needs a few minutes before it is tested. And the sign-in log itself arrived with a delay of several minutes, long enough to draw a wrong conclusion from an empty result. A change is verified from the log entry of a sign-in made after propagation, not from what the browser shows.
+
+**Result:** all four tests passed.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
