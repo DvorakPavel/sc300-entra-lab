@@ -315,6 +315,26 @@ Splitting by audience also makes each policy testable on its own and readable in
 
 **Result:** CIS.M365.5.2.2.4 and CIS.M365.5.2.2.13 passed.
 
+### Security info registration, and onboarding with a Temporary Access Pass
+
+| Policy | Setting | Before | After | Tests |
+|---|---|---|---|---|
+| `CA-Protect-Security-Info-Registration` | State | Report-only | On | MT.1011, CIS.M365.5.2.2.10 (both stay red, see below) |
+
+**Why it matters.** Without this policy, an attacker holding only the password of an account that has no MFA method can register their own Authenticator and own the account from then on, MFA included. The policy requires MFA for the *Register security information* user action, for all users except guests and the two emergency access accounts.
+
+**Why it was enabled as it stood.** Microsoft's template exempts trusted locations, so registration needs MFA only off the corporate network. This policy has no location condition and requires MFA for registration everywhere. That is stricter than the template, and in this tenant it is the only sensible choice: the single trusted named location was an outdated home IP address. MT.1011 stays red because it looks for the template's trusted-location exclusion; CIS.M365.5.2.2.10 stays red because it requires a compliant device, which needs Intune.
+
+**The obvious consequence, and the answer to it.** A new user with no method cannot register one, because registering needs MFA and they have nothing to satisfy it with. That is intended. The way in is a Temporary Access Pass issued by the service desk, which satisfies the Conditional Access MFA requirement. This is the recovery and onboarding model described in the Authentication methods chapter, and here it was exercised end to end on `lab-user-06`, a user with no registered method:
+
+1. **Blocked without a pass.** A sign-in with the password ended with error 53010, *Cannot configure multi-factor authentication methods because the organization requires this information to be set from specific locations or devices*, and the sign-in log showed `CA-Protect-Security-Info-Registration` as *Failure* (screenshot 31). The wording about locations and devices is Microsoft's generic text for this error; the policy requires neither.
+2. **Pass issued.** An administrator issued a Temporary Access Pass. The audit log records it as single-use with a lifetime of one hour, and records it changing to *Used* at the moment of sign-in (screenshot 33).
+3. **Registration allowed.** Signed in with the pass, the user registered Microsoft Authenticator with push notifications, and the sign-in log showed `CA-Protect-Security-Info-Registration` and `CA-Require-MFA-All-Users` as *Success* (screenshot 32). Self-service password reset then asked for a second method and the user registered an email address, a live example of email OTP still being the self-service recovery path the Authentication methods chapter describes.
+
+Passkey registration was not attempted. For a user in scope of self-service password reset, a browser sign-in with a pass lands in interrupt-mode combined registration, which Microsoft documents as not supporting FIDO2 or phone sign-in registration. The registration wizard also failed once with a generic *BadRequest* immediately after the pass was entered; the session was still valid and registration completed from `mysignins.microsoft.com`.
+
+**Result:** the control works as designed; both tests that evaluate it stay red for the reasons above.
+
 ## Accepted risks
 
 **Default inbound cross-tenant access stays open (CISA.MS.AAD.8.3).** The benchmark expects the default inbound cross-tenant access policy to block external users, groups and applications, with specific partner organisations allowed individually.
