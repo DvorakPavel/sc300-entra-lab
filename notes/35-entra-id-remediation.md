@@ -466,7 +466,7 @@ No test that passed in an earlier run failed in a later one.
 | Microsoft 365 teams and groups | 1 failed of 2 | 0 failed | 0 failed |
 | Microsoft 365 administrative accounts | 1 failed of 3 | 1 failed | 0 failed |
 
-**Why the final run used the read-only account.** A full run under the daily administrator opened a Windows account picker for every single test. The sign-in log showed each of those sign-ins succeeding and every Conditional Access policy passing, so the tenant was issuing tokens; the client was not keeping them. The same run under `lab-claude-reader`, which holds Global Reader through PIM, ran without a prompt. Global Reader is what Maester recommends for scanning, so the final result is also a least-privilege scan. The cause of the prompts on the administrator account was not found and is listed under open items.
+**Same result under two accounts.** The run shown in the screenshots was made with the technical read-only account `lab-claude-reader`, which holds Global Reader through PIM, the role Maester recommends for scanning. A repeat run the next morning under the daily administrator returned the identical 177 passed and 37 failed. A first attempt at that repeat, started outside the folder that holds `maester-config.json`, scored five tests lower: without the `EmergencyAccessAccounts` setting, Maester counts the break-glass accounts' permanent Global Administrator role and their exclusion from every policy as findings. The tool's configuration is part of the measurement.
 
 ### What stays open in Conditional Access, and why
 
@@ -483,7 +483,6 @@ No test that passed in an earlier run failed in a later one.
 
 ## Open items
 
-- **Scanning as the daily administrator.** Why a full Maester run under `Pavel_Lab` prompts for an account on every test.
 - **Global Administrator eligibility of `Pavel_Lab` ends on 19 February 2027** and has to be extended before then.
 - **Emergency access account with Authenticator on a personal phone.** `lab-bg-admin-02` has Microsoft Authenticator registered. In a one-person lab the phone is necessarily personal; in an organisation the method belongs on a shared device or a key in a safe.
 - **Access for an external reviewer.** To be designed separately, including how the administrative passkey requirement affects a guest with a reader role.
