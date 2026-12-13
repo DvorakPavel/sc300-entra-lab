@@ -1,11 +1,11 @@
 # Task 35 – Entra ID Remediation by Feature
 
 **Date:**
-2026-12-06
+2026-12-06; Conditional Access, Microsoft 365 and final run 2026-12-12 to 2026-12-13
 
 ## Goal
 
-Work through every failing Maester test in the Entra ID product, one feature area at a time, fixing what can be fixed and documenting the rest with the reason it stays open. Each decision is judged as if the tenant were in production: the secure option wins unless it costs the business more than the risk it removes.
+Work through every failing Maester test in the Entra ID product, and in the second part of the task the Microsoft 365 organisation settings, one feature area at a time, fixing what can be fixed and documenting the rest with the reason it stays open. Each decision is judged as if the tenant were in production: the secure option wins unless it costs the business more than the risk it removes.
 
 ## Methodology
 
@@ -367,6 +367,121 @@ The remaining group in Conditional Access, `GRP-LAB-ADMINS`, is role-assignable 
 **Seen working.** The first sign-in by the daily administrator after the change was interrupted with error 50158 and `CA-Require-Terms-of-Use` as *Failure*, which is the redirect to the terms, not a rejection; after acceptance the next sign-ins showed the policy as *Success* (screenshot 37). The policy assignment is in screenshot 36.
 
 **Result:** MT.1035 passed.
+
+### Country allow-list instead of a country block-list
+
+| Object | Change | Detail |
+|---|---|---|
+| `LAB-Allowed-Countries` | New country location | Czechia only, resolved by IP address, unknown countries not included |
+| `LAB-Trusted-Office-Network` | Updated | Stale home IP replaced with the current one; stays trusted |
+| `LAB-Anthropic-Connector` | New IP location, not trusted | Anthropic's published outbound ranges `160.79.104.0/21` and `153.61.208.0/20` |
+| `GRP-LAB-Travel-Exception` | New role-assignable group, empty | Members added only for the duration of a trip |
+| `CA-Block-Outside-Allowed-Countries` | New, Report-only → On | All users except emergency access, `lab-claude-reader` and the travel group; any location except the allowed countries and the trusted network; Block |
+| `CA-Block-Claude-Reader-Outside-Allowed-Locations` | New, Report-only → On | `lab-claude-reader` only; any location except the allowed countries and the Anthropic ranges; Block |
+| `CA-Block-Untrusted-Countries` | Deleted (soft delete) | Blocked China, North Korea and Russia; superseded |
+
+**Why it matters.** The Task 22 policy blocked three countries and let the rest of the world in. An attacker holding a password picks a VPN exit anywhere else and is not slowed down at all. An allow-list inverts the default: sign-in is possible only from the country the organisation actually works from, and everything else, the three original countries included, is blocked. Like the platform block, it is a supporting control: a VPN with a Czech exit passes it and MFA is what stops that attacker. What it removes is the large volume of opportunistic sign-in attempts from abroad.
+
+**The exception path.** People travel. Instead of loosening the policy, a traveller is added to `GRP-LAB-Travel-Exception` for the trip and removed afterwards. The group is role-assignable, so only a privileged role can change its membership; an ordinary group used as an exclusion would let anyone with group management rights take an account out of the policy, which is the weakness MT.1035 checks for.
+
+**The connector's exception, and why it is not "allow the US".** The Claude connector reads this tenant as `lab-claude-reader`. Signing it in happens in the administrator's browser in Czechia, but the token exchange and every later token refresh are done by Anthropic's servers, and the sign-in log places those requests in San Francisco. A Czech-only rule would cut the connector off. Allowing the United States for everyone would fix that and undo most of the policy, because US VPN and cloud exits are the cheapest an attacker can buy. The exception was instead scoped twice: the main policy excludes only `lab-claude-reader`, and a second policy holds that account to Czechia plus the two IP ranges Anthropic publishes as its outbound addresses. A stolen token for the account is useless from any other address.
+
+**Report-only first, and how the US path was tested.** Both policies ran in Report-only and were checked in the sign-in log before being enabled. Reconnecting the connector produced two records one second apart: the interactive sign-in from the browser in Prague, and a non-interactive token request from `160.79.106.x` in San Francisco. All three cases came out as intended: the administrator's Czech sign-in was *Report-only: Not applied* for the allow-list because Czechia is excluded (screenshot 41), and the connector's US token request was *Report-only: Not applied* for its own policy because the Anthropic range is excluded (screenshot 42). Only then were both policies switched on (screenshot 43) and the old block-list deleted.
+
+**What the test rewards, and what it does not.** CIS.M365.5.2.2.15 as Maester implements it passes only if the blocking policy excludes an IP location marked as trusted; country locations carry no trust flag and do not count. Excluding the trusted network adds nothing to security here, since that address is in Czechia anyway; it is there because the test asks for it, and it is recorded as such. The trusted network is a residential address that changes from time to time, so it will go stale again; when it does, nothing breaks, because the country exclusion covers it.
+
+**Result:** CIS.M365.5.2.2.15 passed; MT.1035 stayed passed.
+
+### Blocking high-risk sign-ins
+
+| Policy | Users | Condition | Grant | State | Test |
+|---|---|---|---|---|---|
+| `CA-Risk-SignIn-Block-High` (new) | All users except emergency access | Sign-in risk: High only | Block | On | CISA.MS.AAD.2.3 |
+
+**Why block at high, when medium and high already require MFA.** `CA-Risk-SignIn-Require-MFA` asks for fresh MFA on every medium or high-risk sign-in, which lets a legitimate user clear the risk themselves. That is the right default, and Microsoft prefers it to blocking. It has one gap: most users here approve sign-ins with Authenticator push, and an adversary-in-the-middle phishing proxy relays that approval along with the password. A high sign-in risk is the strongest signal Identity Protection gives, false positives at that level are comparatively rare, and blocking is the only response such a proxy cannot pass. Where both policies apply, block wins; medium risk still gets MFA.
+
+Medium risk is deliberately not blocked, so CIS.M365.5.2.2.8 stays red: at medium, false positives such as a VPN or an unfamiliar location would lock out real users who have no way to recover on their own, and MFA covers that level well enough. A user blocked at high risk has to contact the service desk, where an administrator reviews the risky sign-in and dismisses or confirms it.
+
+**Enabled without a Report-only phase.** Every other new policy ran in Report-only first. This one was not, because Report-only would have shown nothing: genuine high-risk sign-ins do not occur in a lab, so there would be no records to read. The configuration was checked instead, with the sign-in risk panel showing only *High* selected (screenshot 47), and the logic with the What If tool for a test user at high sign-in risk. The technical connector account is not excluded: a high-risk sign-in on an account that can read the whole tenant should be blocked.
+
+**Result:** CISA.MS.AAD.2.3 passed.
+
+## Licences and standing roles
+
+### Licences on accounts that do not use them
+
+| Account | Before | After |
+|---|---|---|
+| `lab-bg-admin-01`, `lab-bg-admin-02` | Microsoft 365 E5 Developer, every service enabled, mailbox included | No licence |
+| `lab-claude-reader` | Microsoft 365 E5 Developer, every service enabled, mailbox included | Same licence, only Microsoft Entra ID P1, Microsoft Entra ID P2 and Azure Multi-Factor Authentication enabled |
+
+**Why.** A licence gives an account a mailbox, Teams, OneDrive and the Office apps. None of that helps an emergency access account do its one job, and Microsoft's guidance for those accounts asks for a cloud-only, `onmicrosoft.com`, Global Administrator account without saying anything about licences. What the licence did add was an address that receives mail nobody reads, which is a phishing target on the most powerful account in the tenant. The emergency access accounts therefore have no licence at all.
+
+The connector's technical account is different. It holds Global Reader as a PIM-eligible role, and Microsoft requires Entra ID P2 or ID Governance licences for users with eligible assignments; it is also in scope of several Conditional Access policies, which are a P1 feature. It keeps the Entra ID services and nothing else, so it has no mailbox either.
+
+**What stays open.** CIS.M365.1.1.4 checks the licence *product*, not the enabled services, and accepts only standalone Entra ID P1 or P2 licences on administrative accounts. A trimmed E5 does not satisfy it, and the developer tenant has no standalone Entra ID licence to assign instead. The daily administrator `Pavel_Lab` keeps a full E5 for the reasons already given under accepted risks, so this test and ASD.ISM-1175 stay red because of that account. No screenshots were taken for this change; the before and after state was read from the directory.
+
+A sign-in with an emergency access account after the licence removal, to confirm that Global Administrator works without one, is still to be done as part of the next break-glass drill.
+
+### Standing roles on the daily administrator
+
+| Role | Before | After |
+|---|---|---|
+| Attribute Assignment Administrator | Permanently active since Task 30 | Eligible, expires after 90 days |
+| Attribute Definition Administrator | Permanently active since Task 30 | Eligible, expires after 90 days |
+| Global Administrator | Eligible, no end date | Eligible, ends 19 February 2027 |
+
+Every other administrative role on `Pavel_Lab` was already eligible through PIM. The two custom security attribute roles were the exception: they were assigned permanently in Task 30, which needed them because Global Administrator has no access to custom security attributes by default, and were never moved to PIM afterwards. A stolen session for the account could change attribute values or definitions without an activation. They are now eligible, and the Attribute Assignment Administrator role settings no longer allow permanent assignments, active or eligible, with 90 days as the maximum.
+
+This changes nothing in Maester: Microsoft does not mark either role as privileged, so the tests for permanent privileged assignments do not look at them. It was done for consistency, so that "no standing administrative access" holds without an exception.
+
+The Global Administrator eligibility now has an end date. When it lapses, the daily administrator can no longer activate the role and administration falls back to the emergency access accounts; the assignment has to be extended before then.
+
+## Results
+
+The final run was made on 13 December at 01:02, limited to the two products in scope, Entra ID and Microsoft 365. The table compares the same 240 tests across the three runs of the second part of the task.
+
+| Run | Passed | Failed | Skipped |
+|---|---|---|---|
+| Morning of 12 December, before Conditional Access and Microsoft 365 | 159 | 55 | 26 |
+| Checkpoint after the device platform policy, 21:38 | 173 | 41 | 26 |
+| Final, 01:02 | 177 | 37 | 26 |
+| Final, corrected (see below) | 176 | 38 | 26 |
+
+No test that passed in an earlier run failed in a later one.
+
+| Feature | Morning | Checkpoint | Final |
+|---|---|---|---|
+| Conditional Access | 34 failed of 62 | 24 failed | 21 failed |
+| Microsoft 365 organisation settings | 3 failed of 8 | 0 failed | 0 failed |
+| Microsoft 365 teams and groups | 1 failed of 2 | 0 failed | 0 failed |
+| Microsoft 365 administrative accounts | 1 failed of 3 | 1 failed | 1 failed (reported as 0, see below) |
+
+**A green result that is not real.** The final run was made with the technical read-only account, not the daily administrator, for the reason given below. Under that account CIS.M365.1.1.4 passed, but the daily administrator still holds an active Global Administrator role and a full E5 licence, which the same test reported correctly in the checkpoint run. The account a scan runs under changes what some tests can see. The test is counted as failed, which puts the real pass rate at 82 % rather than the 83 % the report shows.
+
+**Why the final run used the read-only account.** A full run under the daily administrator opened a Windows account picker for every single test. The sign-in log showed each of those sign-ins succeeding and every Conditional Access policy passing, so the tenant was issuing tokens; the client was not keeping them. The same run under `lab-claude-reader`, which holds Global Reader through PIM, ran without a prompt. Global Reader is what Maester recommends for scanning, so the final result is also a least-privilege scan. The cause of the prompts on the administrator account was not found and is listed under open items.
+
+### What stays open in Conditional Access, and why
+
+| Tests | Reason |
+|---|---|
+| CIS.M365.5.2.2.9, CIS.M365.5.2.2.10, CIS.M365.5.2.2.11, CISA.MS.AAD.3.7, CISA.MS.AAD.3.8, MT.1001, MT.1014, MT.1017, MT.1018 | Require compliant or managed devices, or Intune enrolment. Intune is out of scope for this tenant. |
+| CIS.M365.5.2.2.16 | Token protection; not enforced in this task. |
+| ASD.ISM-1872, CISA.MS.AAD.3.1 | Phishing-resistant MFA for all users. Administrators have it; for everyone else the policy remains in Report-only. |
+| CISA.MS.AAD.3.6 | Administrators are held to a custom authentication strength limited to Authenticator passkeys; the test accepts only the built-in strength by name. |
+| CIS.M365.5.2.2.6, CIS.M365.5.2.2.8, CISA.MS.AAD.2.1, MT.1013 | User risk is remediated rather than blocked, and medium sign-in risk gets MFA rather than a block, as described in this chapter. |
+| MT.1011 | Security info registration requires MFA everywhere; the test looks for the template's trusted-location exclusion. |
+| MT.1019 | Application enforced restrictions are scoped to browsers, as CIS requires; this test requires all client types. |
+| MT.1036, MT.1071 | Exclusions without a fallback policy, and no policy naming Azure DevOps explicitly; accepted for this tenant. |
+
+## Open items
+
+- **Break-glass drill.** A sign-in to an emergency access account with its own credentials, after the licence removal, still has to be confirmed in the sign-in log. The attempt on 13 December found and ended a portal session of `lab-bg-admin-01` that had been left open all day; Revoke sessions cut it off, and the old window's token refreshes were rejected immediately afterwards.
+- **Exclusions of `CA-Risk-SignIn-Block-High`.** To be read from the tenant and confirmed; the Maester test only checks that all users are included.
+- **Scanning as the daily administrator.** Why a full Maester run under `Pavel_Lab` prompts for an account on every test.
+- **Global Administrator eligibility of `Pavel_Lab` ends on 19 February 2027** and has to be extended before then.
+- **Emergency access account with Authenticator on a personal phone.** `lab-bg-admin-02` has Microsoft Authenticator registered. In a one-person lab the phone is necessarily personal; in an organisation the method belongs on a shared device or a key in a safe.
+- **Access for an external reviewer.** To be designed separately, including how the administrative passkey requirement affects a guest with a reader role.
 
 ## Accepted risks
 
