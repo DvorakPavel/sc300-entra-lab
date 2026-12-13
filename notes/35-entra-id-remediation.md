@@ -498,3 +498,65 @@ This was not done. Blocking the inbound default is a tenant-wide switch whose bl
 The risk the benchmark is aiming at is uncontrolled inbound collaboration. That risk is addressed here on two other layers: invitations are limited to holders of an administrative or Guest Inviter role, and they can only be sent to an explicit allow list of domains. An attacker cannot invite themselves in, and a well-meaning employee cannot invite an unapproved domain. What remains open is a default that only matters once an invitation has already been approved.
 
 The correct production sequence, if this were to be closed, is to enumerate partner tenants first, create organisation-specific inbound settings for each, verify them, and only then change the default. That is a project, not a setting, and it is out of scope for this tenant, which exists to demonstrate B2B collaboration.
+
+## Lessons learned
+
+- **Read the live configuration before trusting a note.** Two of the fourteen policies were not what the notes said: the all-users MFA policy had its trusted location in *Include* and applied to nobody, and the device code block carried an exclusion that was never documented.
+- **A passing test is not a working control.** MT.1015 ignores exclusions, CIS.M365.5.2.2.15 rewards a trusted-IP exclusion that adds nothing, CISA.MS.AAD.3.6 checks a display name, and CIS.M365.1.1.4 passed only because of the account the scan ran under.
+- **A group in a policy is only as safe as whoever manages the group.** Groups that scope Conditional Access belong in role-assignable groups or restricted administrative units.
+- **Report-only needs the sign-in log, and the log needs patience.** Policy changes take minutes to apply and sign-ins minutes to appear; reading either too early produced wrong conclusions more than once.
+- **Know where your own tools sign in from.** The connector's token requests come from Anthropic's servers in the United States, which a country allow-list would have blocked; the exception was scoped to that one account and Anthropic's published ranges.
+- **Excluding emergency access accounts from every policy also excludes them from every session limit.** A forgotten browser window was a Global Administrator for a whole day; only the drill found it.
+
+## Evidence
+
+```text
+evidence/task-35-entra-id-remediation/
+├── task-35-01-maester-before-redacted.png
+├── task-35-02-device-settings-before-redacted.png
+├── task-35-03-device-settings-after-redacted.png
+├── task-35-04-external-collaboration-before-redacted.png
+├── task-35-05-external-collaboration-after-redacted.png
+├── task-35-06-password-protection-before-redacted.png
+├── task-35-07-password-protection-after-redacted.png
+├── task-35-08-authorization-policy-before-redacted.png
+├── task-35-09-authorization-policy-after-redacted.png
+├── task-35-10-authenticator-settings-before-redacted.png
+├── task-35-11-authenticator-settings-after-redacted.png
+├── task-35-12-tap-one-time-use-redacted.png
+├── task-35-13-application-policies-before-redacted.png
+├── task-35-14-application-policies-after-redacted.png
+├── task-35-15-pim-ga-settings-redacted.png
+├── task-35-16-pim-pra-settings-redacted.png
+├── task-35-17-pim-activation-approval-redacted.png
+├── task-35-18-pim-eligible-assignments-redacted.png
+├── task-35-19-ca-policies-before-redacted.png
+├── task-35-20-user-owned-apps-after-redacted.png
+├── task-35-21-third-party-storage-after-redacted.png
+├── task-35-22-idle-session-timeout-after-redacted.png
+├── task-35-23-ca-o365-app-enforced-restrictions-redacted.png
+├── task-35-24-m365-groups-private-redacted.png
+├── task-35-25-ca-signin-risk-every-time-redacted.png
+├── task-35-26-ca-admin-roles-expanded-redacted.png
+├── task-35-27-ca-mfa-all-users-gap-before-redacted.png
+├── task-35-28-ca-mfa-all-users-applied-after-redacted.png
+├── task-35-29-ca-session-management-all-users-redacted.png
+├── task-35-30-ca-admin-session-4h-redacted.png
+├── task-35-31-ca-security-info-blocked-without-tap-redacted.png
+├── task-35-32-ca-security-info-registration-allowed-redacted.png
+├── task-35-33-tap-issued-used-method-registered-redacted.png
+├── task-35-34-ca-unknown-platforms-report-only-redacted.png
+├── task-35-35-ca-unknown-platforms-on-redacted.png
+├── task-35-36-ca-terms-of-use-all-users-redacted.png
+├── task-35-37-ca-terms-of-use-accepted-redacted.png
+├── task-35-38-named-locations-after-redacted.png
+├── task-35-39-ca-block-outside-allowed-countries-redacted.png
+├── task-35-40-ca-block-claude-reader-outside-allowed-locations-redacted.png
+├── task-35-41-ca-allow-list-report-only-cz-redacted.png
+├── task-35-42-ca-reader-lock-report-only-us-redacted.png
+├── task-35-43-ca-allow-list-on-redacted.png
+├── task-35-44-breakglass-drill-signin-redacted.png
+├── task-35-45-maester-final-summary-redacted.png
+├── task-35-46-maester-final-entra-id-redacted.png
+└── task-35-47-ca-signin-risk-high-block-redacted.png
+```
