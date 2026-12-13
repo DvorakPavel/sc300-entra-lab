@@ -380,6 +380,8 @@ The remaining group in Conditional Access, `GRP-LAB-ADMINS`, is role-assignable 
 | `CA-Block-Claude-Reader-Outside-Allowed-Locations` | New, Report-only → On | `lab-claude-reader` only; any location except the allowed countries and the Anthropic ranges; Block |
 | `CA-Block-Untrusted-Countries` | Deleted (soft delete) | Blocked China, North Korea and Russia; superseded |
 
+The named locations are in screenshot 38, the two policies in screenshots 39 and 40.
+
 **Why it matters.** The Task 22 policy blocked three countries and let the rest of the world in. An attacker holding a password picks a VPN exit anywhere else and is not slowed down at all. An allow-list inverts the default: sign-in is possible only from the country the organisation actually works from, and everything else, the three original countries included, is blocked. Like the platform block, it is a supporting control: a VPN with a Czech exit passes it and MFA is what stops that attacker. What it removes is the large volume of opportunistic sign-in attempts from abroad.
 
 **The exception path.** People travel. Instead of loosening the policy, a traveller is added to `GRP-LAB-Travel-Exception` for the trip and removed afterwards. The group is role-assignable, so only a privileged role can change its membership; an ordinary group used as an exclusion would let anyone with group management rights take an account out of the policy, which is the weakness MT.1035 checks for.
@@ -447,7 +449,7 @@ The drill was then repeated from a clean private window. The sign-in log shows t
 
 ## Results
 
-The final run was made on 13 December at 01:02, limited to the two products in scope, Entra ID and Microsoft 365. The table compares the same 240 tests across the three runs of the second part of the task.
+The final run was made on 13 December at 01:02, limited to the two products in scope, Entra ID and Microsoft 365 (screenshots 45 and 46). The table compares the same 240 tests across the three runs of the second part of the task.
 
 | Run | Passed | Failed | Skipped |
 |---|---|---|---|
