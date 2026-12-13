@@ -1,20 +1,23 @@
 # SC-300 Entra ID Lab - Hands-on Identity & Access Management
 
-33 hands-on tasks. Real M365 tenant. Real problems. Real fixes.
+36 hands-on tasks. Real M365 tenant. Real problems. Real fixes.
 
-I built a full Microsoft Entra ID environment from scratch — tenant hardening, Conditional Access, Identity Protection, PIM, entitlement management, PowerShell bulk operations, and more — documenting every configuration, every troubleshooting session, and every lesson learned along the way.
+A Microsoft Entra ID environment built from scratch and hardened against benchmarks: every configuration, every mistake and every fix documented with evidence from a live tenant. Each task maps to an [SC-300 exam objective](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/sc-300).
 
-Every task maps directly to an [SC-300 exam objective](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/sc-300). Every screenshot is real evidence from a live tenant. The notes don't just show *what* was configured — they show *what went wrong* and how it was fixed.
+## Highlights
+
+- **A break-glass account one SMS retirement away from failing.** No tool flagged it: Secure Score had it dismissed, Maester skipped it. Found by hand in [Task 34](notes/34-tenant-security-assessment-and-hardening.md).
+- **Benchmark-driven hardening with zero regressions.** Maester 159 → 177 passed across Entra ID and Microsoft 365, including an MFA policy that turned out to apply to nobody. [Task 35](notes/35-entra-id-remediation.md)
+- **Claude reading the live tenant, read-only.** A PIM-gated MCP connector that cannot write, later held by Conditional Access to Czechia and the vendor's published IP ranges. [Task 36](notes/36-entra-mcp-connector.md)
 
 ## Environment
 
 | Component | Detail |
 |---|---|
-| Tenant type | Microsoft 365 E5 Developer |
-| License | Entra ID P2 |
-| Azure subscription | None (Entra-only lab) |
-| Users | 6 lab users, 2 break-glass admins, 1 admin account, sample users |
-| Tools used | Entra admin center, PowerShell (Microsoft Graph SDK), Graph Explorer |
+| Tenant | Microsoft 365 E5 Developer, Entra ID P2 |
+| Azure | Pay-As-You-Go subscription for workload identity and resource access tasks |
+| Identities | 6 lab users, 2 break-glass accounts, 1 admin, 1 read-only technical account, sample users |
+| Tools | Entra admin center, Microsoft Graph PowerShell, Graph Explorer, Maester |
 
 ## Lab Tasks & SC-300 Exam Mapping
 
@@ -71,45 +74,30 @@ Every task maps directly to an [SC-300 exam objective](https://learn.microsoft.c
 | 25 | [Sign-in & Audit Logs](notes/25-sign-in-audit-logs.md) | Log analysis, filtering, troubleshooting |
 | 26 | [Identity Secure Score](notes/26-identity-secure-score.md) | Score analysis, improvement actions |
 
-## Final Tenant Security Posture
+### Assessment & Hardening
+
+| Task | Title | Skills covered |
+|---|---|---|
+| 34 | [Tenant Security Assessment & Hardening](notes/34-tenant-security-assessment-and-hardening.md) | Secure Score and Maester baseline, break-glass audit, passkeys |
+| 35 | [Entra ID Remediation by Feature](notes/35-entra-id-remediation.md) | Benchmark remediation, Conditional Access redesign, accepted risks |
+| 36 | [Read-only MCP Connector](notes/36-entra-mcp-connector.md) | Delegated read-only access, PIM, location-scoped exceptions |
+
+## Current Security Posture
 
 | Metric | Value |
 |---|---|
-| Conditional Access policies | 11 total (8 enforced, 3 report-only) |
-| Break-glass accounts | 2 (excluded from all CA policies) |
-| Admin account | Covered by all CA policies |
-| MFA enforcement | All users and admins |
-| Risk-based policies | Sign-in risk + User risk (enforced) |
-| Legacy authentication | Blocked |
-| Identity Secure Score | 38% → 78.84% (see [Key Takeaways](#key-takeaways)) |
-
-## Repository Structure
-
-```
-  notes/          # Configuration notes per task (what, why, how, lessons learned)
-  evidence/       # Redacted screenshots organized by task
-  README.md
-```
+| Conditional Access | 18 policies: 17 enforced, 1 report-only; break-glass accounts excluded from all |
+| Access | MFA for everyone, phishing-resistant passkeys for admins, country allow-list, high-risk sign-ins blocked |
+| Privileged access | No standing admin roles except the break-glass accounts; everything else through PIM |
+| Maester (Entra ID + Microsoft 365) | 177 passed, 37 failed (83 %); every open finding documented with its reason |
 
 ## Key Takeaways
 
-Things I learned the hard way — not from docs, but from doing:
-
-- **"Require authentication strength" ≠ "Require MFA"** — These two CA Grant controls look equivalent, but behave differently. The authentication strength framework is stricter and can reject sign-ins that classic MFA would accept.
-- **Phishing-resistant MFA needs hardware** — No FIDO2 key and no Bluetooth on desktop = no passkey authentication. Plan your MFA strategy around what your users actually have.
-- **Global Admin can't do everything** — Custom Security Attributes require a dedicated role (Attribute Definition Administrator). Global Admin is not enough.
-- **CAE is on by default** — There's no "enable" button. The Conditional Access option is for restricting it, not turning it on.
-- **Report-only → Enforced is the real workflow** — Deploy in report-only, monitor sign-in logs for impact, then enforce. This lifecycle was applied across all 11 CA policies in this lab.
-- **Identity Secure Score needs patience** — Score initially showed 0 points for CA-based risk policies. After 4+ days, it finally recognised them, jumping the score from 38% to 78.84%%. The documented 24-hour refresh cycle is misleading — real sync can take significantly longer.
-- **Break-glass accounts vs. Secure Score** — Break-glass accounts must be excluded from MFA per Microsoft's own best practice, but Secure Score penalises every admin without MFA. The correct configuration and a good score are mutually exclusive.
-
-## Tools & Technologies
-
-Microsoft Entra ID, Conditional Access, Identity Protection, PIM, Entitlement Management, Access Reviews, Custom Security Attributes, Administrative Units, Named Locations, Authentication Contexts, Authentication Strengths, App Registrations, Enterprise Applications, External Identities (B2B), PowerShell (Microsoft Graph SDK), Graph Explorer, Identity Secure Score
-
-## Exam Reference
-
-This lab is aligned with the [SC-300 study guide](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/sc-300) (April 27, 2026)
+- **A passing test is not a working control.** Several benchmark checks pass on configurations that protect nothing, and miss admins whose role comes through PIM.
+- **Read the live configuration before trusting a note.** The all-users MFA policy had its trusted location in *Include* and applied to nobody.
+- **Break-glass accounts are excluded from session limits too.** A forgotten browser window was a Global Administrator for a whole day; only a drill found it.
+- **Report-only first, then the sign-in log, then enforce.** And give the log time: reading it too early gave wrong answers more than once.
+- **Global Admin can't do everything.** Custom security attributes need their own roles.
 
 ## Author
 
