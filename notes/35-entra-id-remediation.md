@@ -402,7 +402,7 @@ The remaining group in Conditional Access, `GRP-LAB-ADMINS`, is role-assignable 
 
 Medium risk is deliberately not blocked, so CIS.M365.5.2.2.8 stays red: at medium, false positives such as a VPN or an unfamiliar location would lock out real users who have no way to recover on their own, and MFA covers that level well enough. A user blocked at high risk has to contact the service desk, where an administrator reviews the risky sign-in and dismisses or confirms it.
 
-**Enabled without a Report-only phase.** Every other new policy ran in Report-only first. This one was not, because Report-only would have shown nothing: genuine high-risk sign-ins do not occur in a lab, so there would be no records to read. The configuration was checked instead, with the sign-in risk panel showing only *High* selected (screenshot 47), and the logic with the What If tool for a test user at high sign-in risk. The technical connector account is not excluded: a high-risk sign-in on an account that can read the whole tenant should be blocked.
+**Enabled without a Report-only phase.** Every other new policy ran in Report-only first. This one was not, because Report-only would have shown nothing: genuine high-risk sign-ins do not occur in a lab, so there would be no records to read. The configuration was checked instead: the sign-in risk panel shows only *High* selected (screenshot 47), and the policy read back from the tenant matches it. The technical connector account is not excluded: a high-risk sign-in on an account that can read the whole tenant should be blocked. Read back from the tenant, the policy targets all users except the two emergency access accounts, with sign-in risk *High* as its only condition.
 
 **Result:** CISA.MS.AAD.2.3 passed.
 
@@ -421,7 +421,7 @@ The connector's technical account is different. It holds Global Reader as a PIM-
 
 **What stays open.** CIS.M365.1.1.4 checks the licence *product*, not the enabled services, and accepts only standalone Entra ID P1 or P2 licences on administrative accounts. A trimmed E5 does not satisfy it, and the developer tenant has no standalone Entra ID licence to assign instead. The daily administrator `Pavel_Lab` keeps a full E5 for the reasons already given under accepted risks, so this test and ASD.ISM-1175 stay red because of that account. No screenshots were taken for this change; the before and after state was read from the directory.
 
-A sign-in with an emergency access account after the licence removal, to confirm that Global Administrator works without one, is still to be done as part of the next break-glass drill.
+The break-glass drill on 13 December confirmed that the change costs nothing: `lab-bg-admin-01`, now without a licence, signed in to the Azure portal with its Authenticator passkey and no Conditional Access policy applied (see *Break-glass drill* below).
 
 ### Standing roles on the daily administrator
 
@@ -436,6 +436,14 @@ Every other administrative role on `Pavel_Lab` was already eligible through PIM.
 This changes nothing in Maester: Microsoft does not mark either role as privileged, so the tests for permanent privileged assignments do not look at them. It was done for consistency, so that "no standing administrative access" holds without an exception.
 
 The Global Administrator eligibility now has an end date. When it lapses, the daily administrator can no longer activate the role and administration falls back to the emergency access accounts; the assignment has to be extended before then.
+
+### Break-glass drill
+
+Microsoft asks for regular drills that prove the emergency access accounts can still sign in and administer the tenant, at least every 90 days and after changes. This task changed three things that touch them: their licences were removed, and three new Conditional Access policies were added from which they are excluded.
+
+The first attempt proved nothing. The portal signed in without asking for any credential, and the sign-in log recorded the first factor as *satisfied by a claim in the token*. The log showed why: `lab-bg-admin-01` had a portal session that had been open all day, with sign-ins every few hours since noon. Because emergency access accounts are excluded from every policy, none of the session limits applied to it, so an unlocked browser was a Global Administrator without any prompt. Revoke sessions ended it; seconds later the forgotten window tried to refresh its tokens and was refused.
+
+The drill was then repeated from a clean private window. The sign-in log shows the result the drill is meant to produce: a fresh authentication with the account's own device-bound passkey in Microsoft Authenticator, recorded under Authentication details, and every Conditional Access policy, the new ones included, *Not applied* for an account without a licence. Screenshot 44 shows that sign-in with its Conditional Access results, above the trail of the all-day session that the first attempt uncovered.
 
 ## Results
 
@@ -476,8 +484,6 @@ No test that passed in an earlier run failed in a later one.
 
 ## Open items
 
-- **Break-glass drill.** A sign-in to an emergency access account with its own credentials, after the licence removal, still has to be confirmed in the sign-in log. The attempt on 13 December found and ended a portal session of `lab-bg-admin-01` that had been left open all day; Revoke sessions cut it off, and the old window's token refreshes were rejected immediately afterwards.
-- **Exclusions of `CA-Risk-SignIn-Block-High`.** To be read from the tenant and confirmed; the Maester test only checks that all users are included.
 - **Scanning as the daily administrator.** Why a full Maester run under `Pavel_Lab` prompts for an account on every test.
 - **Global Administrator eligibility of `Pavel_Lab` ends on 19 February 2027** and has to be extended before then.
 - **Emergency access account with Authenticator on a personal phone.** `lab-bg-admin-02` has Microsoft Authenticator registered. In a one-person lab the phone is necessarily personal; in an organisation the method belongs on a shared device or a key in a safe.
