@@ -421,7 +421,7 @@ Medium risk is deliberately not blocked, so CIS.M365.5.2.2.8 stays red: at mediu
 
 The connector's technical account is different. It holds Global Reader as a PIM-eligible role, and Microsoft requires Entra ID P2 or ID Governance licences for users with eligible assignments; it is also in scope of several Conditional Access policies, which are a P1 feature. It keeps the Entra ID services and nothing else, so it has no mailbox either.
 
-**What stays open.** CIS.M365.1.1.4 checks the licence *product*, not the enabled services, and accepts only standalone Entra ID P1 or P2 licences on administrative accounts. A trimmed E5 does not satisfy it, and the developer tenant has no standalone Entra ID licence to assign instead. The daily administrator `Pavel_Lab` keeps a full E5 for the reasons already given under accepted risks, so this test and ASD.ISM-1175 stay red because of that account. No screenshots were taken for this change; the before and after state was read from the directory.
+**What the test sees, and what it does not.** CIS.M365.1.1.4 passed after this change and the next one. It checks the licence *product* on accounts holding an administrative role, and accepts only standalone Entra ID P1 or P2. It reads only standing assignments, however, not roles activated through PIM: once the emergency access accounts lost their licences and the daily administrator lost its two permanent attribute roles, no standing administrator held a licence. `Pavel_Lab` still has a full E5 and becomes Global Administrator by activation, which the test does not see. ASD.ISM-1175 does see it, and stays red because that account has a mailbox. A trimmed E5 on the connector account would not satisfy CIS.M365.1.1.4 either, if that account were a standing administrator; the developer tenant has no standalone Entra ID licence to assign instead. No screenshots were taken for this change; the before and after state was read from the directory.
 
 The break-glass drill on 13 December confirmed that the change costs nothing: `lab-bg-admin-01`, now without a licence, signed in to the Azure portal with its Authenticator passkey and no Conditional Access policy applied (see *Break-glass drill* below).
 
@@ -456,7 +456,6 @@ The final run was made on 13 December at 01:02, limited to the two products in s
 | Morning of 12 December, before Conditional Access and Microsoft 365 | 159 | 55 | 26 |
 | Checkpoint after the device platform policy, 21:38 | 173 | 41 | 26 |
 | Final, 01:02 | 177 | 37 | 26 |
-| Final, corrected (see below) | 176 | 38 | 26 |
 
 No test that passed in an earlier run failed in a later one.
 
@@ -465,9 +464,7 @@ No test that passed in an earlier run failed in a later one.
 | Conditional Access | 34 failed of 62 | 24 failed | 21 failed |
 | Microsoft 365 organisation settings | 3 failed of 8 | 0 failed | 0 failed |
 | Microsoft 365 teams and groups | 1 failed of 2 | 0 failed | 0 failed |
-| Microsoft 365 administrative accounts | 1 failed of 3 | 1 failed | 1 failed (reported as 0, see below) |
-
-**A green result that is not real.** The final run was made with the technical read-only account, not the daily administrator, for the reason given below. Under that account CIS.M365.1.1.4 passed, but the daily administrator still holds an active Global Administrator role and a full E5 licence, which the same test reported correctly in the checkpoint run. The account a scan runs under changes what some tests can see. The test is counted as failed, which puts the real pass rate at 82 % rather than the 83 % the report shows.
+| Microsoft 365 administrative accounts | 1 failed of 3 | 1 failed | 0 failed |
 
 **Why the final run used the read-only account.** A full run under the daily administrator opened a Windows account picker for every single test. The sign-in log showed each of those sign-ins succeeding and every Conditional Access policy passing, so the tenant was issuing tokens; the client was not keeping them. The same run under `lab-claude-reader`, which holds Global Reader through PIM, ran without a prompt. Global Reader is what Maester recommends for scanning, so the final result is also a least-privilege scan. The cause of the prompts on the administrator account was not found and is listed under open items.
 
@@ -504,7 +501,7 @@ The correct production sequence, if this were to be closed, is to enumerate part
 ## Lessons learned
 
 - **Read the live configuration before trusting a note.** Two of the fourteen policies were not what the notes said: the all-users MFA policy had its trusted location in *Include* and applied to nobody, and the device code block carried an exclusion that was never documented.
-- **A passing test is not a working control.** MT.1015 ignores exclusions, CIS.M365.5.2.2.15 rewards a trusted-IP exclusion that adds nothing, CISA.MS.AAD.3.6 checks a display name, and CIS.M365.1.1.4 passed only because of the account the scan ran under.
+- **A passing test is not a working control.** MT.1015 ignores exclusions, CIS.M365.5.2.2.15 rewards a trusted-IP exclusion that adds nothing, CISA.MS.AAD.3.6 checks a display name, and CIS.M365.1.1.4 does not count administrators whose role is activated through PIM.
 - **A group in a policy is only as safe as whoever manages the group.** Groups that scope Conditional Access belong in role-assignable groups or restricted administrative units.
 - **Report-only needs the sign-in log, and the log needs patience.** Policy changes take minutes to apply and sign-ins minutes to appear; reading either too early produced wrong conclusions more than once.
 - **Know where your own tools sign in from.** The connector's token requests come from Anthropic's servers in the United States, which a country allow-list would have blocked; the exception was scoped to that one account and Anthropic's published ranges.
